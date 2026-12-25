@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DarkZ-GPT</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Courier New", Consolas, monospace; }
+    body {
+      background: #060608 url("/static/bg.jpg") center / cover no-repeat fixed;
+      color: #f4eaea;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+      position: relative;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(6, 6, 8, 0.78), rgba(14, 5, 7, 0.88)),
+        radial-gradient(circle at 50% 0%, rgba(185, 12, 12, 0.25), transparent 60%),
+        repeating-linear-gradient(0deg, rgba(255, 0, 0, 0.035) 0px, rgba(255, 0, 0, 0.035) 1px, transparent 1px, transparent 3px);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body > * { position: relative; z-index: 1; }
+
+    /* Boot Screen */
+    #bootScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: #050507;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+    #bootScreen.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .boot-logo {
+      font-size: 26px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: #ff2b2b;
+      text-shadow: 0 0 18px rgba(255, 43, 43, 0.65);
+    }
+    .boot-line {
+      font-size: 12px;
+      color: #d6b8b8;
+      letter-spacing: 1px;
+    }
+    .boot-bar {
+      width: min(280px, 80vw);
+      height: 4px;
+      border-radius: 999px;
+      background: #1a090c;
+      border: 1px solid #5e1111;
+      overflow: hidden;
+    }
+    .boot-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #8c0606, #ff2b2b);
+      animation: bootLoad 0.95s cubic-bezier(0.22, 0.85, 0.36, 1) forwards;
+    }
+    @keyframes bootLoad {
+      0% { width: 0%; }
+      45% { width: 62%; }
+      100% { width: 100%; }
+    }
+
+    header {
+      padding: 12px 15px;
+      background: rgba(13, 8, 10, 0.96);
+      border-bottom: 1px solid #6b0f0f;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 4px 20px rgba(170, 0, 0, 0.24);
+      z-index: 3;
+    }
+    .brand-wrap { display: flex; flex-direction: column; gap: 2px; }
+    .brand {
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: 2.2px;
+      color: #ff2b2b;
+      text-shadow: 0 0 10px rgba(255, 43, 43, 0.5);
+    }
+    .sub { font-size: 10px; color: #9c7b7b; letter-spacing: 1px; }
+
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .status {
+      font-size: 11px;
+      font-weight: 700;
+      color: #2eff7a;
+      border: 1px solid rgba(46, 255, 122, 0.45);
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(12, 46, 24, 0.65);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 0 12px rgba(46, 255, 122, 0.22);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #2eff7a;
+      animation: pulseGreen 1.6s infinite;
+    }
+    @keyframes pulseGreen {
+      0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(46, 255, 122, 0.7); }
+      50% { transform: scale(1.25); opacity: 0.75; box-shadow: 0 0 0 6px rgba(46, 255, 122, 0); }
+    }
+
+    .ghost-btn {
+      background: #14090b;
+      color: #e6b8b8;
+      border: 1px solid #591212;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: 0.18s ease;
+    }
+    .ghost-btn:hover { border-color: #ff2b2b; color: #fff; background: #260a0e; }
+
+    /* Scroll Progress Bar */
+    .progress-wrap {
+      width: 100%;
+      height: 3px;
+      background: rgba(30, 8, 11, 0.9);
+      z-index: 3;
+      overflow: hidden;
+    }
+    #scrollProgress {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #990707, #ff3838);
+      box-shadow: 0 0 8px rgba(255, 56, 56, 0.65);
+      transition: width 0.08s linear;
+    }
+
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    .welcome-card {
+      align-self: center;
+      width: 100%;
+      max-width: 560px;
+      padding: 18px 16px;
+      border-radius: 12px;
+      background: linear-gradient(155deg, rgba(34, 8, 12, 0.92), rgba(11, 9, 13, 0.96));
+      border: 1px solid #8a1414;
+      box-shadow: 0 10px 30px rgba(150, 0, 0, 0.22);
+      animation: msgInLeft 0.3s ease-out both;
+    }
+    .welcome-tag { font-size: 10px; letter-spacing: 2px; color: #ff5757; text-transform: uppercase; margin-bottom: 6px; }
+    .welcome-title { font-size: 20px; font-weight: 800; color: #fff; letter-spacing: 1px; margin-bottom: 6px; }
+    .welcome-title span { color: #ff2b2b; }
+    .welcome-desc { font-size: 12.5px; color: #d6bcbc; line-height: 1.5; }
+
+    .msg {
+      max-width: 90%;
+      padding: 11px 14px;
+      border-radius: 14px;
+      line-height: 1.55;
+      word-wrap: break-word;
+      font-size: 14px;
+      position: relative;
+    }
+    .user {
+      align-self: flex-end;
+      background: linear-gradient(145deg, #4b0c12, #26070a);
+      border: 1px solid #b51818;
+      color: #fff0f0;
+      border-bottom-right-radius: 4px;
+      white-space: pre-wrap;
+      animation: msgInRight 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+      box-shadow: 0 6px 18px rgba(140, 0, 0, 0.22);
+    }
+    .bot {
+      align-self: flex-start;
+      background: linear-gradient(160deg, #141116, #0d0b0e);
+      border: 1px solid #3c1317;
+      border-left: 3px solid #d61616;
+      color: #ece3e3;
+      border-bottom-left-radius: 4px;
+      animation: msgInLeft 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    @keyframes msgInRight { 0% { opacity: 0; transform: translateY(10px) scale(0.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes msgInLeft { 0% { opacity: 0; transform: translateY(10px) scale(0.94); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+
+    .meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 10px; color: #ff5757; margin-bottom: 6px; letter-spacing: 1px; text-transform: uppercase; }
+    .meta-right { display: flex; align-items: center; gap: 8px; }
+    .time { color: #8c7070; font-size: 9px; }
+
+    .user-footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 4px;
+      margin-top: 5px;
+      font-size: 10px;
+      letter-spacing: 0.4px;
+      color: #b58d8d;
+    }
+    .tick.seen { color: #2eff7a; text-shadow: 0 0 8px rgba(46, 255, 122, 0.35); }
+
+    .copy-msg-btn { background: transparent; border: 1px solid #4d1318; color: #d9a7a7; border-radius: 4px; padding: 1px 6px; font-size: 9px; cursor: pointer; }
+    .copy-msg-btn:hover { border-color: #ff3838; color: #fff; }
+
+    .prose-line { white-space: pre-wrap; margin-bottom: 7px; animation: textReveal 0.16s ease-out both; }
+    .prose-line:last-child { margin-bottom: 0; }
+    @keyframes textReveal { from { opacity: 0.35; filter: blur(1px); } to { opacity: 1; filter: blur(0); } }
+    .caret::after { content: "▍"; color: #ff3838; margin-left: 2px; animation: blinkCaret 0.75s infinite; }
+    @keyframes blinkCaret { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+    code.inline-code { background: #1a171c; border: 1px solid #3c3442; color: #ff9c9c; padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+    .code-box { margin: 9px 0; border: 1px solid #3a323d; border-radius: 10px; background: #09090c; overflow: hidden; animation: msgInLeft 0.2s ease-out both; }
+    .code-head { display: flex; align-items: center; justify-content: space-between; padding: 7px 11px; background: #15141a; border-bottom: 1px solid #2b2630; font-size: 11px; color: #c7bfd1; letter-spacing: 0.6px; }
+    .copy-code-btn { background: #232029; border: 1px solid #595063; color: #f4f1f8; border-radius: 5px; padding: 3px 9px; font-size: 10px; font-weight: 700; cursor: pointer; transition: 0.15s ease; }
+    .copy-code-btn:hover { background: #990000; border-color: #ff3838; color: #fff; }
+    .code-box pre { padding: 11px 13px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; color: #e8e6ed; white-space: pre; }
+
+    .typing-dots { display: inline-flex; align-items: center; gap: 5px; padding: 4px 2px; }
+    .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: #ff3838; animation: bounceDot 1.1s infinite ease-in-out; }
+    .typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes bounceDot { 0%, 80%, 100% { transform: translateY(0); opacity: 0.45; } 40% { transform: translateY(-6px); opacity: 1; } }
+
+    #jumpBtn { position: fixed; right: 16px; bottom: 84px; display: none; background: #24080c; color: #ff7a7a; border: 1px solid #ff3838; border-radius: 999px; padding: 6px 12px; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); z-index: 15; }
+    #jumpBtn.show { display: block; }
+    .toast { position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%) translateY(10px); background: #1a0b0d; color: #2eff7a; border: 1px solid rgba(46, 255, 122, 0.45); padding: 6px 12px; border-radius: 999px; font-size: 11px; opacity: 0; pointer-events: none; transition: 0.2s ease; z-index: 20; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    form { display: flex; gap: 8px; padding: 12px 14px; background: rgba(13, 8, 10, 0.96); border-top: 1px solid #6b0f0f; }
+    input { flex: 1; padding: 12px 15px; border-radius: 999px; border: 1px solid #6e1212; background: #070709; color: #fff2f2; font-size: 14px; outline: none; transition: 0.2s ease; }
+    input:focus { border-color: #ff2b2b; box-shadow: 0 0 12px rgba(255, 43, 43, 0.32); }
+    button#send { padding: 0 18px; border-radius: 999px; border: 1px solid #ff3838; background: linear-gradient(135deg, #c40e0e, #780404); color: #fff; font-weight: 700; letter-spacing: 1px; cursor: pointer; transition: transform 0.12s ease, filter 0.18s ease; }
+    button#send.stop-mode { background: linear-gradient(135deg, #333, #141414); border-color: #ff6b6b; }
+    button#send:active { transform: scale(0.95); }
+  </style>
+</head>
+<body>
+  <div id="bootScreen">
+    <div class="boot-logo">DarkZ-GPT</div>
+    <div class="boot-line" id="bootStatus">INITIALIZING SECURE NODE...</div>
+    <div class="boot-bar"><div class="boot-fill"></div></div>
+  </div>
+
+  <header>
+    <div class="brand-wrap">
+      <div class="brand">DarkZ-GPT</div>
+      <div class="sub">By Ishanzz</div>
+    </div>
+    <div class="header-actions">
+      <button class="ghost-btn" id="clearBtn" type="button">CLEAR UI</button>
+      <div class="status"><span class="dot"></span>ONLINE</div>
+    </div>
+  </header>
+
+  <div class="progress-wrap">
+    <div id="scrollProgress"></div>
+  </div>
+
+  <div id="chat">
+    <div class="welcome-card" id="welcomeCard">
+      <div class="welcome-tag">SECURE NODE READY</div>
+      <div class="welcome-title">Welcome to <span>DarkZ-GPT</span></div>
+      <div class="welcome-desc" id="welcomeDesc">Your AI companion for answers, ideas, coding, and everyday help — ask anything whenever you need a hand.</div>
+    </div>
+  </div>
+
+  <button id="jumpBtn" type="button">↓ NEW MSG</button>
+  <div class="toast" id="toast">Copied</div>
+
+  <form id="form">
+    <input id="input" type="text" placeholder="Message DarkZ-GPT..." autocomplete="off" required />
+    <button id="send" type="submit">SEND</button>
+  </form>
+
+  <script>
+    const WELCOME_DESC = "Your AI companion for answers, ideas, coding, and everyday help — ask anything whenever you need a hand.";
+    const bootScreen = document.getElementById("bootScreen");
+    const bootStatus = document.getElementById("bootStatus");
+    const scrollProgress = document.getElementById("scrollProgress");
+    const chat = document.getElementById("chat");
+    const form = document.getElementById("form");
+    const input = document.getElementById("input");
+    const send = document.getElementById("send");
+    const clearBtn = document.getElementById("clearBtn");
+    const jumpBtn = document.getElementById("jumpBtn");
+    const toast = document.getElementById("toast");
+
+    let controller = null;
+    let isBusy = false;
+    let activeAnimTimer = null;
+
+    setTimeout(() => { bootStatus.textContent = "LOADING MEMORY & RULES..."; }, 380);
+    setTimeout(() => { bootStatus.textContent = "LINK ESTABLISHED"; }, 740);
+    setTimeout(() => { bootScreen.classList.add("done"); }, 1050);
+
+    function updateScrollProgress() {
+      const maxScroll = chat.scrollHeight - chat.clientHeight;
+      if (maxScroll <= 0) {
+        scrollProgress.style.width = "100%";
+        return;
+      }
+      const pct = Math.max(0, Math.min(100, (chat.scrollTop / maxScroll) * 100));
+      scrollProgress.style.width = pct.toFixed(1) + "%";
+    }
+
+    function nowTime() {
+      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 1300);
+    }
+
+    function copyText(text, label = "Copied") {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text || "").catch(() => {});
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text || "";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      showToast(label);
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function formatInline(text) {
+      const safe = escapeHtml(text);
+      return safe.replace(/`([^`\n]+)`/g, '<code class="inline-code">$1</code>');
+    }
+
+    function looksLikeCommandBlock(lines) {
+      const nonEmpty = lines.filter(l => l.trim().length > 0);
+      if (nonEmpty.length < 2) return false;
+      const cmdRe = /^\s*(pkg|apt|pip|python3?|cd|ls|cat|nano|echo|mkdir|cp|mv|rm|tar|chmod|curl|git|cloudflared|export|source|sudo)\b/i;
+      return nonEmpty.filter(l => cmdRe.test(l.trim())).length >= 2;
+    }
+
+    function appendCodeBox(container, lang, codeText) {
+      const box = document.createElement("div");
+      box.className = "code-box";
+
+      const head = document.createElement("div");
+      head.className = "code-head";
+
+      const langSpan = document.createElement("span");
+      langSpan.textContent = lang;
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "copy-code-btn";
+      btn.textContent = "COPY";
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        copyText(codeText, "Code copied");
+        btn.textContent = "COPIED";
+        setTimeout(() => (btn.textContent = "COPY"), 1200);
+      });
+
+      head.appendChild(langSpan);
+      head.appendChild(btn);
+
+      const pre = document.createElement("pre");
+      pre.textContent = codeText;
+
+      box.appendChild(head);
+      box.appendChild(pre);
+      container.appendChild(box);
+    }
+
+    function renderBotContent(container, rawText, showCaret = false) {
+      container.innerHTML = "";
+      const parts = rawText.replace(/\r\n/g, "\n").split(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g);
+
+      for (let i = 0; i < parts.length; i += 3) {
+        const prose = parts[i] || "";
+        const lang = (parts[i + 1] || "code").trim() || "code";
+        const code = parts[i + 2];
+
+        if (prose.trim()) {
+          if (looksLikeCommandBlock(prose.split("\n"))) {
+            appendCodeBox(container, "terminal", prose.trim());
+          } else {
+            const p = document.createElement("div");
+            p.className = "prose-line" + (showCaret && code === undefined && i + 3 >= parts.length ? " caret" : "");
+            p.innerHTML = formatInline(prose.trim());
+            container.appendChild(p);
+          }
+        }
+
+        if (code !== undefined) {
+          appendCodeBox(container, lang, code.replace(/^\n+|\n+$/g, ""));
+        }
+      }
+    }
+
+    function nearBottom() {
+      return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 90;
+    }
+
+    function scrollToBottom(force = false) {
+      if (force || nearBottom()) {
+        chat.scrollTop = chat.scrollHeight;
+        jumpBtn.classList.remove("show");
+      } else {
+        jumpBtn.classList.add("show");
+      }
+      updateScrollProgress();
+    }
+
+    chat.addEventListener("scroll", () => {
+      if (nearBottom()) jumpBtn.classList.remove("show");
+      updateScrollProgress();
+    });
+    jumpBtn.addEventListener("click", () => scrollToBottom(true));
+
+    function addUserMsg(text) {
+      const div = document.createElement("div");
+      div.className = "msg user";
+      div.innerHTML = `<div class="meta"><span>YOU</span><span class="time">${nowTime()}</span></div>`;
+
+      const body = document.createElement("div");
+      body.textContent = text;
+
+      const footer = document.createElement("div");
+      footer.className = "user-footer";
+      const tick = document.createElement("span");
+      tick.className = "tick";
+      tick.textContent = "✓";
+      footer.appendChild(tick);
+
+      div.appendChild(body);
+      div.appendChild(footer);
+      chat.appendChild(div);
+      scrollToBottom(true);
+
+      return {
+        markSeen() {
+          tick.textContent = "✓✓";
+          tick.classList.add("seen");
+        }
+      };
+    }
+
+    function createBotMsg(initialText = "", isTyping = false) {
+      const div = document.createElement("div");
+      div.className = "msg bot";
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = "DarkZ-GPT";
+
+      const right = document.createElement("div");
+      right.className = "meta-right";
+
+      const timeSpan = document.createElement("span");
+      timeSpan.className = "time";
+      timeSpan.textContent = nowTime();
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "copy-msg-btn";
+      copyBtn.textContent = "COPY ALL";
+
+      right.appendChild(timeSpan);
+      right.appendChild(copyBtn);
+      meta.appendChild(nameSpan);
+      meta.appendChild(right);
+
+      const body = document.createElement("div");
+      let currentRaw = initialText;
+
+      copyBtn.addEventListener("click", () => copyText(currentRaw, "Reply copied"));
+
+      if (isTyping) {
+        body.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
+      } else {
+        renderBotContent(body, initialText, false);
+      }
+
+      div.appendChild(meta);
+      div.appendChild(body);
+      chat.appendChild(div);
+      scrollToBottom(true);
+
+      return {
+        setText(text, showCaret = false) {
+          currentRaw = text;
+          renderBotContent(body, text, showCaret);
+          scrollToBottom(false);
+        },
+        animateText(fullText, signal) {
+          return new Promise((resolve) => {
+            clearInterval(activeAnimTimer);
+            const len = fullText.length;
+            let i = 0;
+            const step = len > 600 ? 18 : len > 250 ? 9 : 4;
+
+            const tick = () => {
+              if (signal?.aborted) {
+                clearInterval(activeAnimTimer);
+                renderBotContent(body, currentRaw || fullText.slice(0, i), false);
+                resolve();
+                return;
+              }
+              i = Math.min(len, i + step);
+              currentRaw = fullText.slice(0, i);
+              renderBotContent(body, currentRaw, i < len);
+              scrollToBottom(false);
+
+              if (i >= len) {
+                clearInterval(activeAnimTimer);
+                resolve();
+              }
+            };
+
+            tick();
+            activeAnimTimer = setInterval(tick, 16);
+          });
+        }
+      };
+    }
+
+    clearBtn.addEventListener("click", () => {
+      clearInterval(activeAnimTimer);
+      chat.innerHTML = `
+        <div class="welcome-card" id="welcomeCard">
+          <div class="welcome-tag">SECURE NODE READY</div>
+          <div class="welcome-title">Welcome to <span>DarkZ-GPT</span></div>
+          <div class="welcome-desc" id="welcomeDesc">${WELCOME_DESC}</div>
+        </div>
+      `;
+      updateScrollProgress();
+    });
+
+    function setBusyState(busy) {
+      isBusy = busy;
+      if (busy) {
+        send.textContent = "STOP";
+        send.classList.add("stop-mode");
+      } else {
+        send.textContent = "SEND";
+        send.classList.remove("stop-mode");
+        controller = null;
+        input.focus();
+      }
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (isBusy) {
+        controller?.abort();
+        return;
+      }
+
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = "";
+
+      const userMsg = addUserMsg(text);
+      controller = new AbortController();
+      setBusyState(true);
+      const bot = createBotMsg("", true);
+
+      try {
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: text }),
+          signal: controller.signal
+        });
+        const data = await res.json();
+        userMsg.markSeen();
+        const reply = data.reply || "No reply.";
+        await bot.animateText(reply, controller.signal);
+      } catch (err) {
+        if (err.name === "AbortError") {
+          bot.setText("Request stopped.", false);
+        } else {
+          bot.setText("Connection error. Abar try koro.", false);
+        }
+      } finally {
+        setBusyState(false);
+      }
+    });
+
+    updateScrollProgress();
+      // Custom Sound Engine (DarkZ-GPT)
+    const sfxBtn = document.getElementById("sfxBtn");
+    let sfxEnabled = localStorage.getItem("darkz_sfx") !== "off";
+    const sendSound = new Audio("/static/mssgsent.mp3");
+    const recvSound = new Audio("/static/mssgsentbot.mp3");
+    sendSound.preload = "auto";
+    recvSound.preload = "auto";
+    sendSound.volume = 0.55;
+    recvSound.volume = 0.75;
+
+    function syncSfxBtn() {
+      if (!sfxBtn) return;
+      sfxBtn.textContent = sfxEnabled ? "SFX: ON" : "SFX: OFF";
+      sfxBtn.style.opacity = sfxEnabled ? "1" : "0.6";
+    }
+    syncSfxBtn();
+
+    sfxBtn?.addEventListener("click", () => {
+      sfxEnabled = !sfxEnabled;
+      localStorage.setItem("darkz_sfx", sfxEnabled ? "on" : "off");
+      syncSfxBtn();
+      showToast(sfxEnabled ? "Sound ON" : "Sound OFF");
+    });
+
+    function playCustomSound(type = "recv") {
+      if (!sfxEnabled) return;
+      const audio = type === "send" ? sendSound : recvSound;
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+        const p = audio.play();
+        if (p && typeof p.catch === "function") p.catch(() => {});
+      } catch (_) {}
+    }
+  </script>
+</body>
+</html>
